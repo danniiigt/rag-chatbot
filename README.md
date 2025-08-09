@@ -1,36 +1,142 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hospital Automatizado
 
-## Getting Started
+Sistema de gestión hospitalaria automatizado con inteligencia artificial.
 
-First, run the development server:
+## Funcionalidades
+
+- ✅ Autenticación completa con Supabase
+- ✅ Registro de usuarios con verificación por email
+- ✅ Inicio de sesión seguro
+- ✅ Middleware de protección de rutas
+- ✅ Interfaz moderna con Tailwind CSS
+- ✅ Componentes UI reutilizables
+
+## Configuración
+
+### 1. Clonar el repositorio
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <repository-url>
+cd automated-hospital
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Instalar dependencias
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm install
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 3. Configurar variables de entorno
 
-## Learn More
+Crea un archivo `.env.local` en la raíz del proyecto:
 
-To learn more about Next.js, take a look at the following resources:
+```env
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 4. Configurar Supabase
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Crea un proyecto en [Supabase](https://supabase.com)
+2. En el SQL Editor, ejecuta el siguiente script para crear las tablas necesarias:
 
-## Deploy on Vercel
+```sql
+-- Crear tabla de perfiles
+CREATE TABLE profiles (
+  id UUID REFERENCES auth.users ON DELETE CASCADE PRIMARY KEY,
+  email TEXT NOT NULL,
+  full_name TEXT,
+  avatar_url TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+-- Habilitar RLS
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+-- Política para que los usuarios solo puedan ver/editar su propio perfil
+CREATE POLICY "Users can view own profile" ON profiles
+  FOR SELECT USING (auth.uid() = id);
+
+CREATE POLICY "Users can update own profile" ON profiles
+  FOR UPDATE USING (auth.uid() = id);
+
+CREATE POLICY "Users can insert own profile" ON profiles
+  FOR INSERT WITH CHECK (auth.uid() = id);
+```
+
+3. Configura la URL de redirección en Authentication > Settings:
+   - Site URL: `http://localhost:3000`
+   - Redirect URLs: `http://localhost:3000/api/auth/callback`
+
+### 5. Ejecutar el proyecto
+
+```bash
+pnpm dev
+```
+
+Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
+
+## Estructura del Proyecto
+
+```
+src/
+├── app/
+│   ├── (authenticated)/          # Rutas protegidas
+│   │   ├── dashboard/
+│   │   └── layout.tsx
+│   ├── (unauthenticated)/        # Rutas públicas
+│   │   ├── sign-in/
+│   │   ├── sign-up/
+│   │   ├── confirm-email/
+│   │   ├── email-confirmed/
+│   │   ├── email-verification-error/
+│   │   └── layout.tsx
+│   ├── api/
+│   │   └── auth/
+│   │       └── callback/
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+├── components/
+│   ├── auth/
+│   ├── forms/
+│   └── ui/
+├── lib/
+│   ├── supabase/
+│   ├── validations/
+│   ├── constants.ts
+│   └── utils.ts
+├── providers/
+└── middleware.ts
+```
+
+## Rutas Disponibles
+
+- `/` - Página de inicio
+- `/sign-in` - Iniciar sesión
+- `/sign-up` - Crear cuenta
+- `/confirm-email` - Confirmar email
+- `/email-confirmed` - Email confirmado
+- `/dashboard` - Panel principal (requiere autenticación)
+
+## Tecnologías Utilizadas
+
+- **Next.js 15** - Framework de React
+- **Supabase** - Backend as a Service
+- **Tailwind CSS** - Framework de CSS
+- **TypeScript** - Tipado estático
+- **Zod** - Validación de esquemas
+- **Radix UI** - Componentes accesibles
+- **Sonner** - Notificaciones toast
+
+## Desarrollo
+
+El proyecto incluye:
+
+- ✅ Middleware de autenticación
+- ✅ Validación de formularios con Zod
+- ✅ Manejo de errores
+- ✅ Componentes UI reutilizables
+- ✅ Tipado completo con TypeScript
+- ✅ Responsive design

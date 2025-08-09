@@ -1,0 +1,247 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import Link from "next/link";
+import { createClientSupabase } from "@/lib/supabase/supabase";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { signInSchema, type SignInFormData } from "@/lib/validations/auth";
+import { cn } from "@/lib/utils";
+import { RESEND_STORAGE_KEY_PREFIX } from "@/lib/constants";
+import { LoaderCircle } from "lucide-react";
+
+export function SignInForm() {
+  const [isLoading, setIsLoading] = useState(false);
+  const [formData, setFormData] = useState<SignInFormData>({
+    email: "",
+    password: "",
+  });
+  const [errors, setErrors] = useState<
+    Partial<Record<keyof SignInFormData, string>>
+  >({});
+  const router = useRouter();
+  const supabase = createClientSupabase();
+
+  // Check for auth errors from URL params
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const error = urlParams.get("error");
+
+    if (error) {
+      switch (error) {
+        case "auth_error":
+          toast.error("Error de autenticación. Inténtalo de nuevo.");
+          break;
+        case "unexpected_error":
+          toast.error("Ocurrió un error inesperado. Inténtalo de nuevo.");
+          break;
+        case "missing_code":
+          toast.error(
+            "Enlace de autenticación inválido. Intenta iniciar sesión de nuevo."
+          );
+          break;
+        default:
+          const decodedError = decodeURIComponent(error);
+          toast.error(`Error de autenticación: ${decodedError}`);
+      }
+
+      // Clean up URL
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+
+    // Clear specific field error when user starts typing
+    if (errors[name as keyof SignInFormData]) {
+      setErrors((prev) => ({
+        ...prev,
+        [name]: undefined,
+      }));
+    }
+  };
+
+  const validateForm = () => {
+    try {
+      signInSchema.parse(formData);
+      setErrors({});
+      return true;
+    } catch (error: any) {
+      const fieldErrors: Partial<Record<keyof SignInFormData, string>> = {};
+      error.errors?.forEach((err: any) => {
+        if (err.path[0]) {
+          fieldErrors[err.path[0] as keyof SignInFormData] = err.message;
+        }
+      });
+      setErrors(fieldErrors);
+      return false;
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    // Validate form before submitting
+    if (!validateForm()) {
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      // Iniciar sesión con Supabase
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: formData.email,
+        password: formData.password,
+      });
+
+      if (error) {
+        // Handle specific Supabase errors
+        if (error.message.includes("Invalid login credentials")) {
+          toast.error(
+            "Email o contraseña incorrectos. Verifica tus credenciales."
+          );
+        } else if (error.message.includes("Too many requests")) {
+          toast.error(
+            "Demasiados intentos de inicio de sesión. Inténtalo más tarde."
+          );
+        } else if (
+          error.code === "email_not_confirmed" ||
+          error.message.includes("Email not confirmed")
+        ) {
+          // Automatically send verification email when email is not confirmed
+          try {
+            const { error: resendError } = await supabase.auth.resend({
+              type: "signup",
+              email: formData.email,
+            });
+
+            if (!resendError) {
+              // Update timestamp for cooldown
+              const storageKey = `${RESEND_STORAGE_KEY_PREFIX}_${formData.email}`;
+              localStorage.setItem(storageKey, Date.now().toString());
+            } else {
+              console.error("Error sending verification email:", resendError);
+              toast.error(
+                "Error al enviar el correo de verificación. Inténtalo manualmente."
+              );
+            }
+          } catch (resendError) {
+            console.error("Error sending verification email:", resendError);
+            toast.error(
+              "Error al enviar el correo de verificación. Inténtalo manualmente."
+            );
+          }
+
+          // Redirect to confirmation page
+          router.push(
+            `/confirm-email?email=${encodeURIComponent(formData.email)}`
+          );
+        } else {
+          toast.error(`Error al iniciar sesión: ${error.message}`);
+        }
+        return;
+      }
+
+      if (data.user) {
+        toast.success("¡Inicio de sesión exitoso!");
+        // Let the middleware handle the redirect
+        window.location.href = "/dashboard";
+      }
+    } catch (error: any) {
+      console.error("Error during sign in:", error);
+      toast.error("Ocurrió un error inesperado. Inténtalo de nuevo.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <Card className="w-full max-w-md border-none shadow-none gap-8">
+      <CardHeader className="space-y-0 text-center">
+        <CardTitle className="h-fit text-2xl font-semibold tracking-tighter">
+          Iniciar Sesión
+        </CardTitle>
+        <CardDescription className="text-sm text-muted-foreground">
+          Ingresa tus credenciales para acceder
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              placeholder="tu@email.com"
+              value={formData.email}
+              onChange={handleInputChange}
+              required
+              disabled={isLoading}
+              className={cn(
+                errors.email && "border-red-500 focus-visible:ring-red-500"
+              )}
+            />
+            {errors.email && (
+              <p className="text-sm text-red-500 mt-1">{errors.email}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Contraseña</Label>
+            <PasswordInput
+              id="password"
+              name="password"
+              placeholder="Tu contraseña"
+              value={formData.password}
+              onChange={handleInputChange}
+              required
+              disabled={isLoading}
+              className={cn(
+                errors.password && "border-red-500 focus-visible:ring-red-500"
+              )}
+            />
+            {errors.password && (
+              <p className="text-sm text-red-500 mt-1">{errors.password}</p>
+            )}
+          </div>
+          <Button type="submit" className="w-full" disabled={isLoading}>
+            {isLoading ? (
+              <>
+                Cargando
+                <LoaderCircle className="size-4 animate-spin" />
+              </>
+            ) : (
+              "Iniciar Sesión"
+            )}
+          </Button>
+        </form>
+        <div className="text-center text-sm text-muted-foreground">
+          ¿No tienes una cuenta?{" "}
+          <Link
+            href="/sign-up"
+            className="underline underline-offset-4 hover:text-primary"
+          >
+            Crear Cuenta
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
